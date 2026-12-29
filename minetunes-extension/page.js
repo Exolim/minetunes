@@ -138,11 +138,11 @@
             like: ['ytmusic-like-button-renderer button[aria-label*="like" i]', '#like-button button', '#button-shape-like button', 'button[aria-label*="like" i]']
         },
         soundcloud: {
-            play: ['button[title="Play"]', 'button[title="Pause"]', 'button[aria-label="Play"]', 'button[aria-label="Pause"]', '.playControls__play', '[data-testid="play-pause-button"]'],
-            toggle: ['button[title="Play"]', 'button[title="Pause"]', 'button[aria-label="Play"]', 'button[aria-label="Pause"]', '.playControls__play', '[data-testid="play-pause-button"]'],
-            next: ['button[title="Next"]', 'button[aria-label="Next"]', '.playControls__next', '.skipControl__next', '[data-testid="next-button"]'],
-            prev: ['button[title="Previous"]', 'button[aria-label="Previous"]', '.playControls__prev', '.skipControl__previous', '[data-testid="previous-button"]'],
-            like: ['button[title="Like"]', 'button[title="Unlike"]', 'button[aria-label="Like"]', 'button[aria-label="Unlike"]', '.playbackSoundBadge__like', 'button[class*="like" i]', '[data-testid="like-button"]']
+            play: ['.playControls__play', 'button[title="Play"]', 'button[title="Pause"]', 'button[aria-label="Play"]', 'button[aria-label="Pause"]'],
+            toggle: ['.playControls__play', 'button[title="Play"]', 'button[title="Pause"]', 'button[aria-label="Play"]', 'button[aria-label="Pause"]'],
+            next: ['.skipControl__next', '.playControls__next', 'button[title="Next"]', 'button[aria-label="Next"]'],
+            prev: ['.skipControl__previous', '.playControls__prev', 'button[title="Previous"]', 'button[aria-label="Previous"]'],
+            like: ['.playbackSoundBadge__like', 'button[title="Like"]', 'button[title="Unlike"]', 'button[aria-label="Like"]', 'button[aria-label="Unlike"]']
         }
     };
 
@@ -249,6 +249,40 @@
         return { title: text, artist: "" };
     }
 
+    function soundcloudDom() {
+        const result = { title: "", artist: "", cover: "", playing: null };
+        try {
+            const titleEl = document.querySelector(".playbackSoundBadge__titleLink, .playbackSoundBadge__title a");
+            if (titleEl) {
+                result.title = String(titleEl.innerText || titleEl.getAttribute("title") || "").trim();
+            }
+            const artistEl = document.querySelector(".playbackSoundBadge__lightLink, .playbackSoundBadge__titleContextContainer a");
+            if (artistEl) {
+                result.artist = String(artistEl.innerText || "").trim();
+            }
+            const img = document.querySelector(".playbackSoundBadge__avatar img, .playbackSoundBadge__avatar .image__full, .playbackSoundBadge__avatar .image__dam-img");
+            if (img && img.src) {
+                result.cover = img.src;
+            } else {
+                const av = document.querySelector(".playbackSoundBadge__avatar");
+                if (av) {
+                    const bg = av.querySelector("[style*='background-image']");
+                    if (bg) {
+                        const m = /url\(["']?(.*?)["']?\)/.exec(bg.getAttribute("style") || "");
+                        if (m) result.cover = m[1];
+                    }
+                }
+            }
+            const playBtn = document.querySelector(".playControls__play");
+            if (playBtn) {
+                const cls = typeof playBtn.className === "string" ? playBtn.className : "";
+                const label = String(playBtn.getAttribute("aria-label") || playBtn.getAttribute("title") || "");
+                result.playing = /(^|\s)playing(\s|$)/.test(cls) || /pause|пауза/i.test(label);
+            }
+        } catch (e) { /* ignore */ }
+        return result;
+    }
+
     function collect() {
         const md = ms && ms.metadata;
         let title = md && md.title ? String(md.title) : "";
@@ -256,9 +290,18 @@
         let cover = readCover(md);
         const media = activeMedia();
 
+        const sc = source === "soundcloud" ? soundcloudDom() : null;
+        if (sc) {
+            if (!title && sc.title) title = sc.title;
+            if (!artist && sc.artist) artist = sc.artist;
+            if (!cover && sc.cover) cover = sc.cover;
+        }
+
         let playing;
         if (ms && (ms.playbackState === "playing" || ms.playbackState === "paused")) {
             playing = ms.playbackState === "playing";
+        } else if (sc && sc.playing !== null) {
+            playing = sc.playing;
         } else if (media) {
             playing = !media.paused && !media.ended;
         } else {
@@ -350,6 +393,18 @@
     }
 
     function togglePlayback() {
+        // SoundCloud has no media session handlers, click its own button instead
+        if (source === "soundcloud") {
+            const cfg = siteCfg();
+            const btn = cfg && findButtonBySelectors(cfg.toggle);
+            if (btn) {
+                try {
+                    btn.click();
+                    return;
+                } catch (e) { /* fall through */ }
+            }
+        }
+
         const media = activeMedia();
         let playing;
         if (ms && (ms.playbackState === "playing" || ms.playbackState === "paused")) {
@@ -419,6 +474,7 @@
         }
         setTimeout(() => emit(true), 250);
         setTimeout(() => emit(true), 800);
+        setTimeout(() => emit(true), 1600);
     }
 
     function cmdSeek(value) {

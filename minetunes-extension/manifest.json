@@ -1,9 +1,10 @@
 ﻿{
   "manifest_version": 3,
   "name": "MineTunes Bridge",
-  "version": "2.1.0",
+  "version": "2.2.0",
+  "minimum_chrome_version": "116",
   "description": "Connects Minecraft MineTunes with browser music (VK, Yandex Music, Spotify, YouTube Music, SoundCloud).",
-  "permissions": ["tabs"],
+  "permissions": ["tabs", "alarms", "scripting"],
   "host_permissions": [
     "https://vk.com/*",
     "https://*.vk.com/*",
@@ -18,6 +19,9 @@
     "https://music.youtube.com/*",
     "https://soundcloud.com/*"
   ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' ws://127.0.0.1:8765 ws://localhost:8765"
+  },
   "background": {
     "service_worker": "background.js"
   },

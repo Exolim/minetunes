@@ -23,6 +23,7 @@ let socket = null;
 let reconnectTimer = null;
 let keepAliveTimer = null;
 let lastSourceTabId = null;
+let pendingMessage = null;
 
 function connect() {
     if (
@@ -55,6 +56,8 @@ function connect() {
                 ws.send("ping");
             }
         }, 15000);
+
+        flushPending();
     };
 
     ws.onmessage = async (event) => {
@@ -109,12 +112,27 @@ function connect() {
     };
 }
 
+function flushPending() {
+    if (pendingMessage === null) return;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    try {
+        socket.send(pendingMessage);
+        pendingMessage = null;
+    } catch (e) { /* ignore */ }
+}
+
 function sendToServer(json) {
-    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+        pendingMessage = json;
+        connect();
+        return false;
+    }
     try {
         socket.send(json);
+        pendingMessage = null;
         return true;
     } catch (e) {
+        pendingMessage = json;
         return false;
     }
 }
@@ -168,11 +186,63 @@ async function dispatchCommand(command, value) {
     }
 }
 
+function runScript(tabId, file, world) {
+    try {
+        const result = chrome.scripting.executeScript({
+            target: { tabId: tabId },
+            files: [file],
+            world: world
+        }, () => {
+            // reading lastError suppresses "no tab with id" style warnings
+            void chrome.runtime.lastError;
+        });
+        if (result && result.catch) result.catch(() => {});
+    } catch (e) { /* ignore */ }
+}
+
+// Inject content scripts into tabs that were already open before install/update
+async function injectIntoOpenTabs() {
+    let tabs = [];
+    try {
+        tabs = await chrome.tabs.query({ url: SUPPORTED_URLS });
+    } catch (e) {
+        return;
+    }
+    for (const tab of tabs) {
+        if (tab.id == null) continue;
+        runScript(tab.id, "page.js", "MAIN");
+        runScript(tab.id, "content.js", "ISOLATED");
+    }
+}
+
 chrome.tabs.onRemoved.addListener((tabId) => {
     if (tabId === lastSourceTabId) lastSourceTabId = null;
 });
 
-chrome.runtime.onStartup.addListener(connect);
-chrome.runtime.onInstalled.addListener(connect);
+chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm && alarm.name === "mt-reconnect") {
+        connect();
+        flushPending();
+    }
+});
 
+chrome.runtime.onStartup.addListener(() => {
+    connect();
+    createAlarm();
+    injectIntoOpenTabs();
+});
+
+chrome.runtime.onInstalled.addListener(() => {
+    connect();
+    createAlarm();
+    injectIntoOpenTabs();
+});
+
+function createAlarm() {
+    try {
+        chrome.alarms.create("mt-reconnect", { periodInMinutes: 1 });
+    } catch (e) { /* ignore */ }
+}
+
+createAlarm();
 connect();
