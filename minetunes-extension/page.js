@@ -178,8 +178,40 @@
     }
 
     // ---------- media element helpers ----------
+    // Track every media element that ever started playing (also detached ones like new Audio())
+    const trackedMedia = [];
+
+    function trackMedia(el) {
+        if (!el || typeof el !== "object") return;
+        if (trackedMedia.indexOf(el) === -1) trackedMedia.push(el);
+    }
+
+    try {
+        const mediaProto = window.HTMLMediaElement && window.HTMLMediaElement.prototype;
+        if (mediaProto && typeof mediaProto.play === "function") {
+            const origPlay = mediaProto.play;
+            mediaProto.play = function (...args) {
+                try {
+                    trackMedia(this);
+                } catch (e) { /* ignore */ }
+                return origPlay.apply(this, args);
+            };
+        }
+    } catch (e) { /* ignore */ }
+
+    function normalizeUrl(url) {
+        if (!url) return "";
+        let s = String(url).trim();
+        if (s.indexOf("//") === 0) s = "https:" + s;
+        return s;
+    }
+
     function mediaElements() {
-        return [...document.querySelectorAll("audio, video")];
+        const list = [...document.querySelectorAll("audio, video")];
+        for (const el of trackedMedia) {
+            if (list.indexOf(el) === -1) list.push(el);
+        }
+        return list;
     }
 
     function activeMedia() {
@@ -228,7 +260,26 @@
                 best = a;
             }
         }
-        return best ? String(best.src) : "";
+        return best ? normalizeUrl(best.src) : "";
+    }
+
+    function coverFromNode(root) {
+        if (!root) return "";
+        try {
+            if (root.tagName === "IMG" && root.src) return normalizeUrl(root.src);
+            const img = root.querySelector ? root.querySelector("img") : null;
+            if (img && img.src) return normalizeUrl(img.src);
+            const nodes = [root];
+            if (root.querySelectorAll) {
+                for (const el of root.querySelectorAll("[style*='background']")) nodes.push(el);
+            }
+            for (const el of nodes) {
+                const style = (el.getAttribute && el.getAttribute("style")) || "";
+                const m = /background(?:-image)?\s*:[^;]*url\(["']?([^"')]+)["']?\)/i.exec(style);
+                if (m && m[1]) return normalizeUrl(m[1]);
+            }
+        } catch (e) { /* ignore */ }
+        return "";
     }
 
     function domTrackFallback() {
@@ -260,18 +311,11 @@
             if (artistEl) {
                 result.artist = String(artistEl.innerText || "").trim();
             }
-            const img = document.querySelector(".playbackSoundBadge__avatar img, .playbackSoundBadge__avatar .image__full, .playbackSoundBadge__avatar .image__dam-img");
-            if (img && img.src) {
-                result.cover = img.src;
-            } else {
-                const av = document.querySelector(".playbackSoundBadge__avatar");
-                if (av) {
-                    const bg = av.querySelector("[style*='background-image']");
-                    if (bg) {
-                        const m = /url\(["']?(.*?)["']?\)/.exec(bg.getAttribute("style") || "");
-                        if (m) result.cover = m[1];
-                    }
-                }
+            const avatar = document.querySelector(".playbackSoundBadge__avatar, .playbackSoundBadge__artwork");
+            result.cover = coverFromNode(avatar);
+            if (!result.cover) {
+                const meta = document.querySelector('meta[property="og:image"]');
+                if (meta) result.cover = normalizeUrl(meta.getAttribute("content") || "");
             }
             const playBtn = document.querySelector(".playControls__play");
             if (playBtn) {
@@ -331,6 +375,7 @@
         }
         if (duration > 0) elapsed = Math.max(0, Math.min(elapsed, duration));
         else elapsed = Math.max(0, elapsed);
+        lastDuration = Number.isFinite(duration) ? duration : 0;
 
         let volume = volumeTarget;
         if (volume === null) {
@@ -361,6 +406,7 @@
 
     let lastSent = "";
     let lastSentAt = 0;
+    let lastDuration = 0;
 
     function emit(force) {
         let info;
@@ -477,6 +523,23 @@
         setTimeout(() => emit(true), 1600);
     }
 
+    function soundcloudSeekDom(t) {
+        try {
+            if (!(lastDuration > 0)) return;
+            const bar = document.querySelector(".playbackTimeline__progressWrapper, .playbackTimeline__progressBackground");
+            if (!bar) return;
+            const rect = bar.getBoundingClientRect();
+            if (!(rect.width > 0)) return;
+            const ratio = Math.max(0, Math.min(1, t / lastDuration));
+            const clientX = rect.left + rect.width * ratio;
+            const clientY = rect.top + rect.height / 2;
+            const opts = { bubbles: true, cancelable: true, clientX: clientX, clientY: clientY, button: 0, buttons: 1 };
+            bar.dispatchEvent(new MouseEvent("mousedown", opts));
+            document.dispatchEvent(new MouseEvent("mousemove", opts));
+            document.dispatchEvent(new MouseEvent("mouseup", opts));
+        } catch (e) { /* ignore */ }
+    }
+
     function cmdSeek(value) {
         const t = Number(value);
         if (!Number.isFinite(t)) return;
@@ -485,8 +548,10 @@
         if (media) {
             try {
                 media.currentTime = Math.max(0, t);
+                return;
             } catch (e) { /* ignore */ }
         }
+        if (source === "soundcloud") soundcloudSeekDom(t);
     }
 
     function handleCommand(command, value) {
