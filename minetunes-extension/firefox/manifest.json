@@ -1,7 +1,7 @@
 ﻿{
   "manifest_version": 3,
   "name": "MineTunes Bridge",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "description": "Connects Minecraft MineTunes with browser music (VK, Yandex Music, Spotify, YouTube Music, SoundCloud).",
   "browser_specific_settings": {
     "gecko": {

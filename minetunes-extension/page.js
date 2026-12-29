@@ -186,6 +186,8 @@
         if (trackedMedia.indexOf(el) === -1) trackedMedia.push(el);
     }
 
+    let volumeTargetRef = () => volumeTarget;
+
     try {
         const mediaProto = window.HTMLMediaElement && window.HTMLMediaElement.prototype;
         if (mediaProto && typeof mediaProto.play === "function") {
@@ -193,10 +195,43 @@
             mediaProto.play = function (...args) {
                 try {
                     trackMedia(this);
+                    const target = volumeTargetRef();
+                    if (target !== null) {
+                        this.volume = target;
+                        if (this.muted && target > 0) this.muted = false;
+                    }
                 } catch (e) { /* ignore */ }
                 return origPlay.apply(this, args);
             };
         }
+    } catch (e) { /* ignore */ }
+
+    // Track audio elements as soon as they are created (even before play)
+    try {
+        const OrigAudio = window.Audio;
+        if (typeof OrigAudio === "function") {
+            const WrappedAudio = function (...args) {
+                const el = new OrigAudio(...args);
+                try {
+                    trackMedia(el);
+                } catch (e) { /* ignore */ }
+                return el;
+            };
+            WrappedAudio.prototype = OrigAudio.prototype;
+            window.Audio = WrappedAudio;
+        }
+    } catch (e) { /* ignore */ }
+
+    try {
+        const origCreateElement = Document.prototype.createElement;
+        Document.prototype.createElement = function (tag, ...rest) {
+            const el = origCreateElement.call(this, tag, ...rest);
+            try {
+                const name = String(tag).toLowerCase();
+                if (name === "audio" || name === "video") trackMedia(el);
+            } catch (e) { /* ignore */ }
+            return el;
+        };
     } catch (e) { /* ignore */ }
 
     function normalizeUrl(url) {
@@ -233,6 +268,7 @@
     }
 
     let volumeTarget = null;
+    volumeTargetRef = () => volumeTarget;
 
     function applyVolume(v) {
         volumeTarget = Math.max(0, Math.min(1, v));
@@ -305,7 +341,12 @@
         try {
             const titleEl = document.querySelector(".playbackSoundBadge__titleLink, .playbackSoundBadge__title a");
             if (titleEl) {
-                result.title = String(titleEl.innerText || titleEl.getAttribute("title") || "").trim();
+                let rawTitle = String(titleEl.innerText || titleEl.getAttribute("title") || "");
+                const lines = rawTitle.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+                if (lines.length > 1) rawTitle = lines[lines.length - 1];
+                rawTitle = rawTitle.replace(/^Current track:\s*/i, "").trim();
+                if (!rawTitle) rawTitle = String(titleEl.getAttribute("title") || "").trim();
+                result.title = rawTitle;
             }
             const artistEl = document.querySelector(".playbackSoundBadge__lightLink, .playbackSoundBadge__titleContextContainer a");
             if (artistEl) {
@@ -317,6 +358,10 @@
                 const meta = document.querySelector('meta[property="og:image"]');
                 if (meta) result.cover = normalizeUrl(meta.getAttribute("content") || "");
             }
+            // SoundCloud avatars are small thumbnails by default, ask for the big version
+            result.cover = result.cover
+                .replace(/-t(50x50|60x60|67x67|120x120|200x200|240x240)\./, "-t500x500.")
+                .replace(/-large\./, "-t500x500.");
             const playBtn = document.querySelector(".playControls__play");
             if (playBtn) {
                 const cls = typeof playBtn.className === "string" ? playBtn.className : "";

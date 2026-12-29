@@ -1,7 +1,7 @@
 ﻿{
   "manifest_version": 3,
   "name": "MineTunes Bridge",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "minimum_chrome_version": "116",
   "description": "Connects Minecraft MineTunes with browser music (VK, Yandex Music, Spotify, YouTube Music, SoundCloud).",
   "permissions": ["tabs", "alarms", "scripting"],

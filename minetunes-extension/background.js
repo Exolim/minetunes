@@ -17,7 +17,7 @@ const SUPPORTED_URLS = [
     "https://soundcloud.com/*"
 ];
 
-const COMMANDS = ["play_pause", "next", "previous", "like", "volume", "seek"];
+const COMMANDS = ["play_pause", "next", "previous", "like", "volume", "seek", "request_state"];
 
 let socket = null;
 let reconnectTimer = null;
@@ -58,6 +58,7 @@ function connect() {
         }, 15000);
 
         flushPending();
+        syncTabs();
     };
 
     ws.onmessage = async (event) => {
@@ -212,6 +213,32 @@ async function injectIntoOpenTabs() {
         if (tab.id == null) continue;
         runScript(tab.id, "page.js", "MAIN");
         runScript(tab.id, "content.js", "ISOLATED");
+    }
+    return tabs;
+}
+
+// After (re)connecting ask every music tab for its current state
+async function syncTabs() {
+    let tabs = [];
+    try {
+        tabs = await injectIntoOpenTabs();
+    } catch (e) {
+        tabs = [];
+    }
+    if (!tabs || !tabs.length) return;
+    // give freshly injected scripts a moment to start listening
+    await new Promise(resolve => setTimeout(resolve, 400));
+    for (const tab of tabs) {
+        if (tab.id == null) continue;
+        try {
+            const p = chrome.tabs.sendMessage(tab.id, {
+                type: "MUSIC_COMMAND",
+                command: "request_state"
+            }, () => {
+                void chrome.runtime.lastError;
+            });
+            if (p && p.catch) p.catch(() => {});
+        } catch (e) { /* ignore */ }
     }
 }
 

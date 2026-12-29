@@ -27,7 +27,13 @@ function New-ExtensionZip([string]$name, [string]$manifestPath, [string[]]$files
 
 $js = @("page.js", "content.js", "background.js")
 $chromiumManifest = Join-Path $root "manifest.json"
-$firefoxManifest = Join-Path $root "firefox\manifest.json"
+$firefoxDir = Join-Path $root "firefox"
+$firefoxManifest = Join-Path $firefoxDir "manifest.json"
+
+# Keep the firefox/ folder a complete standalone extension (manifest + scripts)
+foreach ($f in $js) {
+    Copy-Item -LiteralPath (Join-Path $root $f) -Destination (Join-Path $firefoxDir $f) -Force
+}
 
 foreach ($browser in @("chrome", "edge", "opera-gx", "yandex")) {
     New-ExtensionZip "minetunes-extension-$browser.zip" $chromiumManifest $js
