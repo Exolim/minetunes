@@ -1,13 +1,13 @@
 # MineTunes Bridge
 
-Расширение браузера для мода Minecraft **MineTunes** (Fabric 26.3).
-Передаёт состояние плеера из браузера в игру и принимает команды из игры.
+Расширение для браузера, которое связывает музыку из браузера с модом MineTunes для Minecraft.
+Игра показывает текущий трек, а из игры можно ставить паузу, переключать треки, менять громкость и ставить лайки.
 
-Поддерживаемые сервисы: VK Музыка (vk.ru / vk.com), Яндекс Музыка, Spotify Web, YouTube Music, SoundCloud.
+Работает с VK Музыкой, Яндекс Музыкой, Spotify, YouTube Music и SoundCloud.
 
 ## Скачать
 
-Готовые пакеты (последний релиз):
+Файлы лежат в [релизах](../../releases/latest):
 
 | Браузер | Файл |
 |---|---|
@@ -19,33 +19,40 @@
 
 ## Установка
 
-### Chromium-браузеры (Opera GX, Chrome, Edge, Яндекс Браузер)
+### Opera GX, Chrome, Edge, Яндекс Браузер
 
-1. Распакуйте архив в отдельную папку (или используйте папку `minetunes-extension` из репозитория).
-2. Откройте страницу расширений:
+1. Распакуй архив в любую папку.
+2. Открой страницу расширений:
    - Chrome: `chrome://extensions`
    - Edge: `edge://extensions`
    - Opera GX: `opera://extensions`
-   - Яндекс Браузер: `browser://tuning` → «Расширения» (или `browser://extensions`)
-3. Включите «Режим разработчика».
-4. Нажмите «Загрузить распакованное расширение» и выберите папку с `manifest.json`.
+   - Яндекс Браузер: `browser://extensions`
+3. Включи режим разработчика.
+4. Нажми «Загрузить распакованное расширение» и выбери папку с `manifest.json`.
 
-### Mozilla Firefox
+### Firefox
 
-1. Откройте `about:debugging#/runtime/this-firefox`.
-2. Нажмите «Загрузить временное дополнение…».
-3. Выберите `manifest.json` из папки `minetunes-extension/firefox` (или из распакованного `minetunes-extension-firefox.zip`).
+1. Открой `about:debugging#/runtime/this-firefox`.
+2. Нажми «Загрузить временное дополнение».
+3. Выбери `manifest.json` из папки `firefox` (или из распакованного `minetunes-extension-firefox.zip`).
 
-## Как это работает
+## Как работает
 
-Расширение подключается к `ws://127.0.0.1:8765` (локальный WebSocket-сервер поднимает мод).
-Состояние трека читается через Media Session API страницы сервиса (с DOM-фолбэком),
-команды `play_pause`, `next`, `previous`, `like`, `volume`, `seek` приходят от мода и выполняются на странице.
+Расширение подключается к `ws://127.0.0.1:8765`, этот порт слушает мод.
+Трек берётся из Media Session страницы, команды из игры отправляются обратно на вкладку с музыкой.
 
-## Сборка пакетов
+## Сборка
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File minetunes-extension\build.ps1
 ```
 
-Пакеты появятся в `minetunes-extension\dist\`.
+Готовые архивы появятся в `minetunes-extension\dist\`.
+
+## Авторы
+
+<a href="https://github.com/Exolim"><img src="https://github.com/Exolim.png" width="64" alt="Exolim"></a>
+<a href="https://github.com/askoniks"><img src="https://github.com/askoniks.png" width="64" alt="Tynnawi"></a>
+
+- Exolim ([github.com/Exolim](https://github.com/Exolim))
+- Tynnawi ([github.com/askoniks](https://github.com/askoniks))
