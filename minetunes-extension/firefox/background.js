@@ -140,7 +140,17 @@ function sendToServer(json) {
 
 // Messages from content scripts
 chrome.runtime.onMessage.addListener((message, sender) => {
-    if (!message || message.type !== "PLAYER_INFO") return;
+    if (!message) return;
+    if (message.type === "KEEPALIVE") {
+        // content script pings us so the Firefox event page is not suspended
+        if (!socket || socket.readyState !== WebSocket.OPEN) {
+            connect();
+        } else {
+            flushPending();
+        }
+        return;
+    }
+    if (message.type !== "PLAYER_INFO") return;
     if (sender.tab && sender.tab.id != null && message.active) {
         lastSourceTabId = sender.tab.id;
     }

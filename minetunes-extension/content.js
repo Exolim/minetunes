@@ -30,4 +30,15 @@
 
     // Ask page.js to send current state immediately
     window.postMessage({ source: "MineTunesCmd", command: "request_state" }, "*");
+
+    // Keep the background event page (and its websocket) alive: Firefox suspends
+    // MV3 event pages after ~30s without extension events, websocket traffic is not counted.
+    const keepAlive = () => {
+        try {
+            const p = chrome.runtime.sendMessage({ type: "KEEPALIVE" });
+            if (p && p.catch) p.catch(() => {});
+        } catch (e) { /* extension context invalidated */ }
+    };
+    keepAlive();
+    setInterval(keepAlive, 10000);
 })();

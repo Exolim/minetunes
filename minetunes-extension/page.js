@@ -117,10 +117,10 @@
             like: ['button[aria-label="Нравится"]', 'button[aria-label="Мне нравится"]', '[data-testid="music_like_button"]', 'button[data-testid*="like" i]', 'button[class*="audio_pl__like"]', 'button[class*="like" i]']
         },
         yandex: {
-            play: ['button[aria-label="Воспроизвести"]', 'button[aria-label="Пауза"]', 'button[aria-label="Play"]', 'button[aria-label="Pause"]', 'button[data-test-id="PLAY_BUTTON"]', 'button.player-controls__btn_play'],
-            toggle: ['button[aria-label="Воспроизвести"]', 'button[aria-label="Пауза"]', 'button[aria-label="Play"]', 'button[aria-label="Pause"]', 'button[data-test-id="PLAY_BUTTON"]', 'button.player-controls__btn_play'],
-            next: ['button[aria-label="Следующая"]', 'button[aria-label="Следующий трек"]', 'button[aria-label="Next"]', 'button[data-test-id="NEXT_TRACK_BUTTON"]', 'button.player-controls__btn_next'],
-            prev: ['button[aria-label="Предыдущая"]', 'button[aria-label="Предыдущий трек"]', 'button[aria-label="Previous"]', 'button[data-test-id="PREV_TRACK_BUTTON"]', 'button.player-controls__btn_prev'],
+            play: ['[class*="PlayerControls"] button[aria-label="Воспроизведение"]', '[class*="PlayerControls"] button[aria-label="Воспроизвести"]', '[class*="PlayerControls"] button[aria-label="Пауза"]', '[class*="PlayerControls"] button[aria-label="Play"]', '[class*="PlayerControls"] button[aria-label="Pause"]', '[class*="PlayerBar"] button[aria-label="Воспроизведение"]', '[class*="PlayerBar"] button[aria-label="Пауза"]'],
+            toggle: ['[class*="PlayerControls"] button[aria-label="Воспроизведение"]', '[class*="PlayerControls"] button[aria-label="Воспроизвести"]', '[class*="PlayerControls"] button[aria-label="Пауза"]', '[class*="PlayerControls"] button[aria-label="Play"]', '[class*="PlayerControls"] button[aria-label="Pause"]', '[class*="PlayerBar"] button[aria-label="Воспроизведение"]', '[class*="PlayerBar"] button[aria-label="Пауза"]', 'button.player-controls__btn_play'],
+            next: ['[class*="PlayerControls"] button[aria-label="Следующая песня"]', '[class*="PlayerControls"] button[aria-label="Следующая"]', '[class*="PlayerControls"] button[aria-label="Следующий трек"]', '[class*="PlayerControls"] button[aria-label="Next"]', 'button[aria-label="Следующая"]', 'button[aria-label="Следующий трек"]', 'button[aria-label="Next"]', 'button[data-test-id="NEXT_TRACK_BUTTON"]', 'button.player-controls__btn_next'],
+            prev: ['[class*="PlayerControls"] button[aria-label="Предыдущая песня"]', '[class*="PlayerControls"] button[aria-label="Предыдущая"]', '[class*="PlayerControls"] button[aria-label="Предыдущий трек"]', '[class*="PlayerControls"] button[aria-label="Previous"]', 'button[aria-label="Предыдущая"]', 'button[aria-label="Предыдущий трек"]', 'button[aria-label="Previous"]', 'button[data-test-id="PREV_TRACK_BUTTON"]', 'button.player-controls__btn_prev'],
             like: ['button[aria-label*="Нравится" i]', 'button[aria-label*="like" i]', 'button[data-test-id="LIKE_BUTTON"]', 'button[class*="LikeButton" i]', 'button[class*="player-controls__like" i]', 'button[class*="like" i]']
         },
         spotify: {
@@ -387,7 +387,10 @@
         }
 
         let playing;
-        if (ms && (ms.playbackState === "playing" || ms.playbackState === "paused")) {
+        if (media && Number.isFinite(media.duration) && media.duration > 0) {
+            // real media element is the most reliable source (Yandex playbackState can lag)
+            playing = !media.paused && !media.ended;
+        } else if (ms && (ms.playbackState === "playing" || ms.playbackState === "paused")) {
             playing = ms.playbackState === "playing";
         } else if (sc && sc.playing !== null) {
             playing = sc.playing;
@@ -407,7 +410,10 @@
 
         let duration = 0;
         let elapsed = 0;
-        if (posState) {
+        if (media && Number.isFinite(media.duration) && media.duration > 0) {
+            duration = media.duration;
+            elapsed = Number(media.currentTime) || 0;
+        } else if (posState) {
             duration = posState.duration;
             elapsed = posState.position;
             if (playing) {
@@ -416,7 +422,7 @@
         }
         if (media) {
             if (!duration && Number.isFinite(media.duration)) duration = media.duration;
-            if (!posState || !elapsed) elapsed = Number(media.currentTime) || 0;
+            if (!posState && !duration) elapsed = Number(media.currentTime) || 0;
         }
         if (duration > 0) elapsed = Math.max(0, Math.min(elapsed, duration));
         else elapsed = Math.max(0, elapsed);
@@ -484,21 +490,11 @@
     }
 
     function togglePlayback() {
-        // SoundCloud has no media session handlers, click its own button instead
-        if (source === "soundcloud") {
-            const cfg = siteCfg();
-            const btn = cfg && findButtonBySelectors(cfg.toggle);
-            if (btn) {
-                try {
-                    btn.click();
-                    return;
-                } catch (e) { /* fall through */ }
-            }
-        }
-
         const media = activeMedia();
         let playing;
-        if (ms && (ms.playbackState === "playing" || ms.playbackState === "paused")) {
+        if (media && Number.isFinite(media.duration) && media.duration > 0) {
+            playing = !media.paused && !media.ended;
+        } else if (ms && (ms.playbackState === "playing" || ms.playbackState === "paused")) {
             playing = ms.playbackState === "playing";
         } else if (media) {
             playing = !media.paused && !media.ended;
@@ -506,24 +502,33 @@
             playing = false;
         }
 
+        // 1) Media Session handlers (Spotify, YouTube Music, VK...)
         if (playing) {
             if (callHandler("pause", { action: "pause" })) return;
+        } else {
+            if (callHandler("play", { action: "play" })) return;
+        }
+
+        // 2) Site's own toggle button (SoundCloud, Yandex Music: no play/pause handlers)
+        const cfg = siteCfg();
+        const btn = cfg && findButtonBySelectors(cfg.toggle);
+        if (btn) {
+            try {
+                btn.click();
+                return;
+            } catch (e) { /* fall through */ }
+        }
+
+        // 3) Raw media element
+        if (playing) {
             if (media) {
                 try { media.pause(); return; } catch (e) { /* ignore */ }
             }
-        } else {
-            if (callHandler("play", { action: "play" })) return;
-            if (media) {
-                try { const p = media.play(); if (p && p.catch) p.catch(() => {}); return; } catch (e) { /* ignore */ }
-            }
-        }
-        // DOM fallback
-        const cfg = siteCfg();
-        if (cfg) {
-            const btn = findButtonBySelectors(cfg.toggle);
-            if (btn) {
-                try { btn.click(); } catch (e) { /* ignore */ }
-            }
+        } else if (media) {
+            try {
+                const p = media.play();
+                if (p && p.catch) p.catch(() => {});
+            } catch (e) { /* ignore */ }
         }
     }
 
@@ -652,6 +657,25 @@
             try { media.volume = volumeTarget; } catch (e) { /* ignore */ }
         }
     }, 1500);
+
+    // Debug helper available from the page console
+    window.__minetunesDebug = function () {
+        return {
+            source: source,
+            handlers: Object.keys(handlers).filter(function (k) { return typeof handlers[k] === "function"; }),
+            playbackState: ms ? ms.playbackState : null,
+            media: mediaElements().map(function (el) {
+                return {
+                    paused: el.paused,
+                    t: Math.round((el.currentTime || 0) * 10) / 10,
+                    d: Math.round((el.duration || 0) * 10) / 10,
+                    v: el.volume
+                };
+            }),
+            volumeTarget: volumeTarget,
+            lastDuration: lastDuration
+        };
+    };
 
     console.log("MineTunes: page script loaded (" + source + ")");
 })();
