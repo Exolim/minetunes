@@ -39,3 +39,10 @@ foreach ($browser in @("chrome", "edge", "opera-gx", "yandex")) {
     New-ExtensionZip "minetunes-extension-$browser.zip" $chromiumManifest $js
 }
 New-ExtensionZip "minetunes-extension-firefox.zip" $firefoxManifest $js
+
+# Installable Firefox package (.xpi) built from the standalone firefox/ folder.
+# Firefox Release only installs signed add-ons permanently; the unsigned .xpi works
+# in Firefox Developer Edition / ESR / Nightly with xpinstall.signatures.required=false,
+# or can be submitted for signing on addons.mozilla.org.
+[System.IO.Compression.ZipFile]::CreateFromDirectory($firefoxDir, (Join-Path $dist "minetunes-bridge.xpi"))
+Write-Output "built minetunes-bridge.xpi"
